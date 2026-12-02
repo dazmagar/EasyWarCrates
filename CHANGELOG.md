@@ -1,5 +1,15 @@
 # EasyWarCrates
 
+## [v0.3.1](https://github.com/dazmagar/EasyWarCrates/tree/v0.3.1) (2026-12-02)
+[Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.3.1) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
+
+Midnight 12.1.7, and nothing else.
+
+- Declares 120107 beside 120105 and 120100, so the client no longer lists the
+  addon as out of date. Nothing in the patch touches what the addon reads: the
+  map, vignette, chat, timer and group calls it makes are the same in 12.1.7,
+  down to which of their values the client keeps secret.
+
 ## [v0.3.0](https://github.com/dazmagar/EasyWarCrates/tree/v0.3.0) (2026-10-19)
 [Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.3.0) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
 
