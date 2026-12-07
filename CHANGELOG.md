@@ -1,5 +1,35 @@
 # EasyWarCrates
 
+## [v0.4.0](https://github.com/dazmagar/EasyWarCrates/tree/v0.4.0) (2026-12-06)
+[Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.4.0) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
+
+One timer per zone, because 12.1.7 took the shards away.
+
+- **Shards are gone, so the addon no longer tracks them.** Since 12.1.7 the
+  client scrambles the part of a creature or crate GUID that said which copy
+  of a zone you were in, and it reads differently on every look: one crate in
+  Voidstorm gave three numbers in a minute. 0.3.1 said nothing in the patch
+  touched what the addon reads, and that was wrong. Every zone now keeps one
+  timer, as RCT's 14.6 does, and saved timers from different shards are merged
+  into their zone the first time 0.4.0 loads.
+- **No more "this zone re-sharded under you".** It fired on every crate since
+  the patch, and the same mistake threw away descent readings and stopped any
+  interval from being measured at all. Both are measured again.
+- **RCT 14.6's new wording is read.** Its raid alert lost the shard and its
+  countdown became "Next crate: <zone> in <time>"; both arrive as rows in the
+  window again, and the old wording is still understood.
+- **The window, tooltips and chat lines no longer show a shard number**, and
+  the zone-presence messages that only carried one are no longer sent.
+- A timed zone you come back to is recalled once per visit, from the moment
+  you arrive, where it used to wait for something on screen to read a shard
+  from.
+- A row's tooltip said "you are not in a group" while you were in one. It
+  now names the channel a click posts to.
+
+The limit is the same one RCT has: a timer can belong to another copy of the
+zone if the game moves you between copies, and nothing in the client can tell
+them apart any more.
+
 ## [v0.3.1](https://github.com/dazmagar/EasyWarCrates/tree/v0.3.1) (2026-12-02)
 [Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.3.1) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
 
