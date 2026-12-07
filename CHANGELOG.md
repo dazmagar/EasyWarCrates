@@ -1,5 +1,11 @@
 # EasyWarCrates
 
+## [v0.4.1](https://github.com/dazmagar/EasyWarCrates/tree/v0.4.1) (2026-12-06)
+[Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.4.1) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
+
+- The addon list shows a crate beside EasyWarCrates instead of a red
+  question mark. Nothing else changed.
+
 ## [v0.4.0](https://github.com/dazmagar/EasyWarCrates/tree/v0.4.0) (2026-12-06)
 [Full Changelog](https://github.com/dazmagar/EasyWarCrates/commits/v0.4.0) [Previous Releases](https://github.com/dazmagar/EasyWarCrates/releases)
 
