@@ -6,6 +6,7 @@
 ## X-License: MIT
 ## X-Curse-Project-ID: 1712080
 ## X-Wago-ID: aND9m26o
+## IconTexture: Interface\Icons\INV_Crate_03
 ## SavedVariables: EasyWarCratesDB
 
 # Not ours. Vendored rather than fetched at build time, and why each one is
