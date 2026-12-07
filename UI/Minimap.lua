@@ -68,7 +68,7 @@ end
 
 -- Named rather than left inline in the event handler so the harness can drive
 -- it. Registering is the whole of the new code here and firing PLAYER_LOGIN is
--- not something tools/firstrun.py can do.
+-- not something scripts/firstrun.py can do.
 function ns.SetupMinimap()
     local held = ns.db.minimapIcon
     -- Nobody's button should move because the library under it changed. Both

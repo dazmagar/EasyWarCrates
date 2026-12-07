@@ -78,16 +78,12 @@ local function makeRow(parent, index)
             GameTooltip:AddLine("Not a war crate: no transport, no parachute, and it stays "
                 .. "a minute or two. This zone's crate is on its own row.", 0.6, 0.6, 0.6, true)
             GameTooltip:AddLine(" ")
-            local _, chestWhere = ns.Comm and ns.Comm.RowChannel()
+            local chestWhere = ns.Comm and select(2, ns.Comm.RowChannel())
             GameTooltip:AddLine(chestWhere and ("Left-click to post this to " .. chestWhere)
                 or "Left-click to post this -- you are not in a group", 0.6, 0.6, 0.6)
             GameTooltip:Show()
             return
         end
-        local said = d.shardFrom == "you" and "you are in it"
-            or d.shardFrom and ("%s is in it"):format(tostring(d.shardFrom)) or nil
-        GameTooltip:AddLine(("shard %s%s"):format(tostring(d.shardID or "?"),
-            said and (" -- " .. said) or ""), 0.7, 0.7, 0.7)
         if d.newShard then
             GameTooltip:AddLine("This zone has been timed, but not this copy of it. "
                 .. "A timer belongs to one copy, and entering a zone hands you one you did "
@@ -147,7 +143,7 @@ local function makeRow(parent, index)
         -- alone, and a click on that has nothing to say -- promising one is the
         -- same fault as not naming the channel was.
         local sayable = ns.Model.Announcement and ns.Model.Announcement(d, GetServerTime())
-        local _, where = sayable and ns.Comm and ns.Comm.RowChannel()
+        local where = sayable and ns.Comm and select(2, ns.Comm.RowChannel())
         if sayable then
             GameTooltip:AddLine(where and ("Left-click to post this to " .. where)
                 or "Left-click to post this -- you are not in a group", 0.6, 0.6, 0.6)
@@ -173,12 +169,10 @@ local function paintRow(r, row, isNext)
     r.bar:SetStatusBarColor(cr, cg, cb, row.stale and 0.25 or 0.75)
 
     local mark = isNext and "|cff33ff99>|r " or "  "
-    local shard = row.shardID and ("|cff777777%s|r"):format(row.shardID) or ""
-    -- Beside the shard rather than in the countdown column: the chest is a
-    -- separate thing that happens to be in the same copy of the same zone, and
-    -- the countdown belongs to the crate.
+    -- Beside the zone rather than in the countdown column: the chest is a
+    -- separate thing in the same zone, and the countdown belongs to the crate.
     local spectral = row.spectral and " |cffcc88ffspectral|r" or ""
-    r.left:SetText(("%s|cffffffff%s|r %s%s"):format(mark, row.abbr, shard, spectral))
+    r.left:SetText(("%s|cffffffff%s|r%s"):format(mark, row.abbr, spectral))
 
     if row.spectralOnly then
         -- Its own row, so it says its own thing. The live entry it carries is
@@ -245,9 +239,9 @@ local function paintRow(r, row, isNext)
         -- A dot for a countdown that rests on somebody else's word, the same
         -- mark a live row from a report carries. It matters: their anchor is
         -- about the copy of the zone THEY were in.
-        local mark = (row.fromRemote and "|cff33ddaa.|r" or "")
+        local doubt = (row.fromRemote and "|cff33ddaa.|r" or "")
             .. (row.guessedShard and "|cffff8800?|r" or (row.precise and "" or "~"))
-        local plane = mark .. ns.FormatClock(row.remaining):gsub("^%s+", "")
+        local plane = doubt .. ns.FormatClock(row.remaining):gsub("^%s+", "")
         -- Two moments in one crate's life, which is what a farmer is actually
         -- deciding between: when to be in the zone, and when it is worth
         -- landing on. Telling anybody when to set off was guesswork dressed as
@@ -390,7 +384,7 @@ local function build()
     nameplate:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:AddLine("EasyWarCrates")
-        local _, where = ns.Comm and ns.Comm.RowChannel()
+        local where = ns.Comm and select(2, ns.Comm.RowChannel())
         GameTooltip:AddLine(where and ("Shift-click to name this addon in "
             .. (where == "a raid warning" and "raid chat" or where))
             or "Shift-click to name this addon to your group", 0.6, 0.6, 0.6, true)

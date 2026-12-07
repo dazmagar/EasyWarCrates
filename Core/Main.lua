@@ -244,16 +244,16 @@ local toldAbout = {}
 function ns.OnCrateSighted(zoneID, shardID, stage, pos, verdict, backdated)
     if verdict == "new" or verdict == "refined" then
         toldAbout[zoneID] = nil
-        ns.Say(string.format("%s |cffffffffshard %s|r -- crate %s at |cffffd100%.1f, %.1f|r%s",
-            ns.GetZoneName(zoneID), tostring(shardID), stage, pos.x * 100, pos.y * 100,
+        ns.Say(string.format("%s -- crate %s at |cffffd100%.1f, %.1f|r%s",
+            ns.GetZoneName(zoneID), stage, pos.x * 100, pos.y * 100,
             backdated and (" |cff777777(found lying there; timer set back %ds to the spawn)|r")
                 :format(math.floor(backdated + 0.5)) or ""))
     else
         local news = ("%s/%s/%s"):format(tostring(shardID), stage, verdict)
         if toldAbout[zoneID] ~= news then
             toldAbout[zoneID] = news
-            ns.Debug(("crate %s in %s shard %s -> %s (timer left alone)"):format(
-                stage, ns.GetZoneName(zoneID), tostring(shardID), verdict))
+            ns.Debug(("crate %s in %s -> %s (timer left alone)"):format(
+                stage, ns.GetZoneName(zoneID), verdict))
         end
     end
 
@@ -338,11 +338,11 @@ end
 -- whole reason for listening.
 function ns.OnSpawnAnnounced(zoneID, shardID, npcName, verdict)
     if verdict == "new" or verdict == "refined" then
-        ns.Say(("%s |cffffffffshard %s|r -- |cff33ff99%s announced a crate|r"):format(
-            ns.GetZoneName(zoneID), tostring(shardID), npcName))
+        ns.Say(("%s -- |cff33ff99%s announced a crate|r"):format(
+            ns.GetZoneName(zoneID), npcName))
     else
-        ns.Debug(("announcement in %s shard %s -> %s (timer left alone)"):format(
-            ns.GetZoneName(zoneID), tostring(shardID), verdict))
+        ns.Debug(("announcement in %s -> %s (timer left alone)"):format(
+            ns.GetZoneName(zoneID), verdict))
     end
 end
 
@@ -379,8 +379,8 @@ end
 -- that ship a figure disagree about it, so it is worth saying out loud.
 function ns.OnGapObserved(zoneID, shardID, noted)
     local n, mean, lo, hi = ns.Timers.GapStats(ns.db.gaps, zoneID)
-    ns.Say(("|cff33ff99interval measured|r in %s shard %s: |cffffd100%ds|r%s"):format(
-        ns.GetZoneName(zoneID), tostring(shardID), math.floor(noted.gap + 0.5),
+    ns.Say(("|cff33ff99interval measured|r in %s: |cffffd100%ds|r%s"):format(
+        ns.GetZoneName(zoneID), math.floor(noted.gap + 0.5),
         noted.cycles > 1 and (" over %d cycles = %ds each"):format(
             noted.cycles, math.floor(noted.per + 0.5)) or ""))
     if n > 1 then
@@ -630,6 +630,7 @@ frame:SetScript("OnEvent", function(_, event, name)
     -- which is why an evening's break left the addon blind in every zone it
     -- had already learned.
     local now = GetServerTime()
+    local merged = ns.Shard.Collapse(ns.db.crates) + ns.Shard.Collapse(ns.db.phase)
     ns.Phase.Absorb(ns.db.phase, ns.db.crates)
     ns.Phase.Forget(ns.db.phase, now)
     local dropped = ns.Timers.Prune(ns.db.crates, ns.GetZoneInterval, now)
@@ -640,5 +641,7 @@ frame:SetScript("OnEvent", function(_, event, name)
     end
     ns.Print("v" .. ns.Version() .. " loaded. |cffffffff/ewc|r for commands."
         .. (dropped > 0 and (" |cff777777(%d stale timer%s cleared)|r"):format(
-            dropped, dropped == 1 and "" or "s") or ""))
+            dropped, dropped == 1 and "" or "s") or "")
+        .. (merged > 0 and (" |cff777777(%d per-shard entr%s merged into their zones)|r"):format(
+            merged, merged == 1 and "y" or "ies") or ""))
 end)

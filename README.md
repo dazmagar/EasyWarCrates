@@ -24,12 +24,10 @@ all measured per zone. Where a zone's readings disagree with each other, the
 figure is borrowed from every zone pooled and the readout says so rather than
 presenting a borrowed number as a measured one.
 
-**Keeps timers per zone AND shard, and tells you when you are on the wrong
-one.** This is the commonest reason a raid flies somewhere the timer says is
-due and no transport comes: a timer belongs to a copy of the zone, and entering
-a zone hands you a copy you did not choose. The crate is still there, its cycle
-is simply at another point. A row whose timer came from another shard is marked
-and explained.
+**Keeps one timer per zone.** Since patch 12.1.7 the client no longer says
+which copy (shard) of a zone you are in, so no addon can tell copies apart any
+more. A timer can therefore belong to another copy if the game moves you
+between them; seeing the next crate yourself puts it right.
 
 **Shares in both directions, and reads the addons your raid already runs.** A
 transport goes out the moment one is seen, the predicted landing spot follows
@@ -77,7 +75,7 @@ corrected from a command line does not get corrected.
 | `/ewc timers` | every timer held |
 | `/ewc airtime` | measured parachute times |
 | `/ewc interval` | measured gaps between drops |
-| `/ewc phase` | which shards it can still answer for, and how far through each cycle is |
+| `/ewc phase` | which zones it can still answer for, and how far through each cycle is |
 | `/ewc comm` | what other players and their addons are broadcasting |
 | `/ewc export` | your parachute times and drop points as a string to hand to someone |
 | `/ewc import` | take somebody else's string, with a box to paste it into |
@@ -85,7 +83,6 @@ corrected from a command line does not get corrected.
 | `/ewc earn` | conquest and honor an hour, measured |
 | `/ewc yells` | what the crate announcer said, and whether it counted |
 | `/ewc scan` | every vignette in range, raw. Use this first after a patch |
-| `/ewc shard` | cross-check the shard against a creature's GUID |
 
 The settings panel holds nine switches and one button. Everything that is a
 list of records lives behind that button.
@@ -100,20 +97,22 @@ lootable; the flying is yours.
 
 **It does not keep other people's data.** Nothing from a stranger reaches the
 disk, what they report lasts the session, and an evening's farming does not
-leave a wall of rows for shards nobody will stand in again.
+leave a wall of rows behind it.
 
 **It does not present a guess as a measurement.** A timer seeded from a crate
 found already on the ground is marked. A descent borrowed from other zones is
-marked. A countdown for another shard is marked. A prediction that is not firm
+marked. A prediction that is not firm
 says so and names what else is still in the running.
 
 ## Building on it
 
 ```
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
 .venv/Scripts/python.exe tests/run.py
 ```
 
-454 specs, a syntax pass and a linter, run under a real Lua interpreter. Every
+458 specs, a syntax pass and a linter, run under a real Lua interpreter. Every
 module that can be tested outside the game is: the heading fit, the prediction,
 the timers, the measurements, the wire protocol and everything the window
 draws. The files that create frames are kept as thin as they can be, because

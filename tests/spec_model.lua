@@ -377,7 +377,7 @@ t.test("a crate on the ground is announced with how long it has been there", fun
     t.ok(said:find("ON THE GROUND", 1, true), said)
     t.ok(said:find("0:35 so far", 1, true), said)
     t.notOk(said:find("40.2", 1, true), "the pin already says where")
-    t.ok(said:find("45675", 1, true), "the raid needs to know which copy")
+    t.notOk(said:find("45675", 1, true), "a 12.1.7 shard number means nothing to the raid")
 end)
 
 t.test("a crate our side claimed says so, and how long is left when that is known", function()

@@ -62,9 +62,8 @@ function Earn.Note(state, now, honor, conquest)
         if (now - last.at) > SESSION_GAP then
             -- Away. What came before describes a different sitting, so the
             -- totals carry over and the measurement starts here.
-            state.samples, samples = {}, nil
+            state.samples = {}
             samples = state.samples
-            last = nil
         else
             state.honor = state.honor + math.max(0, honor - state.lastHonor)
             state.conquest = state.conquest + math.max(0, conquest - state.lastConquest)

@@ -157,7 +157,7 @@ function ns.GetZoneInterval(zoneID)
     if not (ns.db and ns.db.gaps and ns.Timers) then return shipped end
     -- The cluster first, because one bad pairing moves a mean and cannot move
     -- a cluster. Eversong's mean reads 1117 against a core of 1093.
-    local typical, n = ns.Timers.GapCluster(ns.db.gaps, zoneID)
+    local typical = ns.Timers.GapCluster(ns.db.gaps, zoneID)
     if typical then return typical end
 
     local gaps, mean, _, _, cycles = ns.Timers.GapStats(ns.db.gaps, zoneID)

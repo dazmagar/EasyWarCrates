@@ -295,7 +295,7 @@ HANDLERS.airtime = function(rest)
     ns.Print("time under the parachute -- per drop point, where it is known:")
     local any = false
     for zoneID in pairs(ns.ZONES) do
-        local mean, n, lo, hi, over, _, source = ns.Airtime.Descent(ns.db.descent, zoneID)
+        local mean, n, lo, hi, _, _, source = ns.Airtime.Descent(ns.db.descent, zoneID)
         if n > 0 then
             any = true
             -- The zone figure is the fallback now, so it says so: it answers
@@ -384,8 +384,8 @@ HANDLERS.timers = function()
     for _, row in ipairs(list) do
         local m = math.floor((row.remaining or 0) / 60)
         local s = math.floor((row.remaining or 0) % 60)
-        ns.Print(("%s |cffffffffshard %s|r  %s%02d:%02d  |cff777777(%s, %d missed)|r"):format(
-            ns.GetZoneName(row.zoneID), tostring(row.shardID),
+        ns.Print(("%s  %s%02d:%02d  |cff777777(%s, %d missed)|r"):format(
+            ns.GetZoneName(row.zoneID),
             row.entry.precise and "" or "~", m, s,
             row.entry.source, row.missed or 0))
     end
@@ -585,15 +585,6 @@ HANDLERS.yells = function()
             ns.Print(("%s |cff777777%ds ago, %s|r"):format(what, now - h.at,
                 h.zoneID and ns.GetZoneName(h.zoneID) or "not a tracked zone"))
             ns.Print(("   %s: %s"):format(tostring(h.npc), tostring(h.text)))
-            -- The shard has to come out of the speaker's own GUID and the first
-            -- live announcement gave none, so the GUID is shown whenever it did
-            -- not yield one.
-            if h.matched and not h.anchored then
-                ns.Print(("   |cff777777shard=%s, guid=%s, a creature nearby says %s|r"):format(
-                    tostring(h.shard), tostring(h.guid), tostring(h.unitShard)))
-                ns.Print("   |cff777777a creature's number and a crate vignette's number are not"
-                    .. " the same thing -- /ewc shard compares them|r")
-            end
         end
         ns.Print("|cff777777not recognised is either idle chatter or wording this locale needs"
             .. " adding -- worth sending on if a cycle really started.|r")
@@ -607,15 +598,15 @@ HANDLERS.yells = function()
     for name, held in pairs(ns.db.unknownSpeakers or {}) do
         strangers[#strangers + 1] = { name = name, held = held }
     end
-    local heard = (ns.Scanner.StrangersHeard and ns.Scanner.StrangersHeard()) or 0
+    local overall = (ns.Scanner.StrangersHeard and ns.Scanner.StrangersHeard()) or 0
     if #strangers == 0 then
         -- Never silent. "Nobody has spoken" and "nobody spoke when a cycle
         -- started" are the two answers this command exists to separate, and
         -- printing nothing is the first of them.
-        if heard > 0 then
+        if overall > 0 then
             ns.Print(("|cff777777%d line%s from other NPCs heard in crate zones this"
                 .. " session, none within %ds of a cycle starting.|r"):format(
-                heard, heard == 1 and "" or "s", ns.Scanner.ANNOUNCER_LEAD))
+                overall, overall == 1 and "" or "s", ns.Scanner.ANNOUNCER_LEAD))
         end
         return
     end
@@ -640,10 +631,10 @@ HANDLERS.yells = function()
                 or ("%ds into it"):format(lead)))
         ns.Print(("      |cff777777%s|r"):format(tostring(e.held.text)))
     end
-    if heard > #strangers then
+    if overall > #strangers then
         ns.Print(("|cff777777%d line%s heard in crate zones this session in all --"
             .. " the rest came nowhere near a cycle.|r"):format(
-            heard, heard == 1 and "" or "s"))
+            overall, overall == 1 and "" or "s"))
     end
     ns.Print("|cff777777if a crate cycle started when one of those spoke, this addon cannot"
         .. " see it on your locale -- that line is what it needs.|r")
@@ -680,7 +671,7 @@ HANDLERS.shard = function()
     if ok and z then
         ns.Print(("|cff33ff99%s has a world position|r: x=%.1f y=%.1f |cffffd100z=%.1f|r"):format(
             unit, x, y, z))
-        local okP, py, px, pz = pcall(UnitPosition, "player")
+        local okP, _, _, pz = pcall(UnitPosition, "player")
         if okP and pz then
             ns.Print(("  you are at z=%.1f -- |cffffd100%.1f above or below you|r"):format(pz, z - pz))
         end
@@ -899,11 +890,10 @@ HANDLERS.route = function(rest)
         else
             local flight = ns.Airtime.Flight(ns.db.flight, row.zoneID)
             local descent = ns.Airtime.Descent(ns.db.descent, row.zoneID)
-            ns.Print(("%s %-3s %s   |cffffd100%s|r  |cff777777shard %s%s|r"):format(
+            ns.Print(("%s %-3s %s   |cffffd100%s|r|cff777777%s|r"):format(
                 mark, ns.GetZoneAbbr(row.zoneID),
                 ns.FormatClock(row.dropIn),
                 ns.FormatClock(row.dropIn + flight + descent),
-                tostring(row.shardID),
                 (row.missed or 0) > 0 and ("  x%d missed"):format(row.missed) or ""))
         end
     end
@@ -927,7 +917,7 @@ end
 HANDLERS.offsets = function()
     local now = GetServerTime()
     local rows = {}
-    for zoneID, shards in pairs(ns.db.crates or {}) do
+    for zoneID in pairs(ns.db.crates or {}) do
         local entry, shardID = ns.Route.FreshestForZone(ns.db.crates, zoneID)
         if entry then
             local interval = ns.GetZoneInterval(zoneID)

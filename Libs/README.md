@@ -1,7 +1,7 @@
 # Vendored libraries
 
 Not written here. Committed rather than fetched at build time so that a clone
-of this repo deploys and runs without a second step: `tools/deploy.py` copies
+of this repo deploys and runs without a second step: `scripts/deploy.py` copies
 exactly what the `.toc` lists, and a `.toc` naming files that are not in the
 tree fails by the addon quietly not working.
 
@@ -44,7 +44,7 @@ before the next release rather than assumed.
 ## Updating
 
 Replace the file, update the minor in the table above, and run `tests/run.py`
-and `tools/firstrun.py`. Nothing in this folder is linted or unit-tested: the
+and `scripts/firstrun.py`. Nothing in this folder is linted or unit-tested: the
 harness works from its own list of our files, deliberately, because a lint rule
 written for this addon's conventions has nothing useful to say about somebody
 else's library.

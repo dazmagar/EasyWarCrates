@@ -176,8 +176,8 @@ local function take(report, channel)
     -- so it would go on being drawn from until it aged out.
     if ns.Remote.Behind(live, report) then
         return log({ via = report.via, from = report.from, channel = channel,
-                     text = ("%s in %s shard %s"):format(report.stage,
-                         ns.GetZoneAbbr(report.zoneID), tostring(report.shardID)),
+                     text = ("%s in %s"):format(report.stage,
+                         ns.GetZoneAbbr(report.zoneID)),
                      verdict = "refused: we watched this crate ourselves" })
     end
     local verdict = ns.Remote.Note(ns.remote, report, GetServerTime())
@@ -188,8 +188,8 @@ local function take(report, channel)
     -- what the log did for a CrateTrackerZK anchor in Eversong on 2 Oct.
     local heldBack = (inView and ns.Remote.RANK[report.stage] ~= nil) or nil
     log({ via = report.via, from = report.from, channel = channel,
-          text = ("%s in %s shard %s"):format(report.stage,
-              ns.GetZoneAbbr(report.zoneID), tostring(report.shardID)),
+          text = ("%s in %s"):format(report.stage,
+              ns.GetZoneAbbr(report.zoneID)),
           verdict = verdict, inView = heldBack })
     if verdict == "new" or verdict == "refresh" then
         if ns.RefreshWindow then ns.RefreshWindow() end
@@ -204,18 +204,17 @@ local function take(report, channel)
     -- client can see for itself.
     if verdict == "new" and ns.Remote.RANK[report.stage] then
         if inView then
-            ns.Debug(("%s reports the crate already in view in %s shard %s"):format(
-                tostring(report.from), ns.GetZoneAbbr(report.zoneID),
-                tostring(report.shardID)))
+            ns.Debug(("%s reports the crate already in view in %s"):format(
+                tostring(report.from), ns.GetZoneAbbr(report.zoneID)))
         else
             ns.Print(("|cff33ddaa%s|r says a crate is %s in |cffffd100%s|r"
-                .. " |cff777777(shard %s, heard through %s)|r"):format(
+                .. " |cff777777(heard through %s)|r"):format(
                 tostring(report.from), report.stage, ns.GetZoneName(report.zoneID),
-                tostring(report.shardID), tostring(report.via)))
+                tostring(report.via)))
         end
     elseif verdict == "new" then
-        ns.Debug(("%s is in %s shard %s"):format(tostring(report.from),
-            ns.GetZoneAbbr(report.zoneID), tostring(report.shardID)))
+        ns.Debug(("%s is in %s"):format(tostring(report.from),
+            ns.GetZoneAbbr(report.zoneID)))
     end
     return verdict
 end
@@ -481,8 +480,7 @@ function Comm.Report(zoneID, shardID, stage, pos, toGround)
     -- receiver's log and inferring the sender's half, and when nothing
     -- arrived there was no way to tell "it was never sent" from "it was sent
     -- and lost". Both halves are in /ewc comm now.
-    local what = ("%s in %s shard %s"):format(stage,
-        ns.GetZoneAbbr(zoneID), tostring(shardID))
+    local what = ("%s in %s"):format(stage, ns.GetZoneAbbr(zoneID))
     log({ via = "EWC", from = "you", channel = channel, sent = true,
           text = what, verdict = ok and "sent" or "the game refused it" })
     -- Into db.log as well, because that one survives a reload and /ewc comm's
@@ -525,38 +523,6 @@ function Comm.Announce(zoneID, x, y)
     local text = ns.Phrase("INCOMING", ns.GetZoneName(zoneID), x * 100, y * 100,
         link and (" " .. link) or "")
     pcall(SendChatMessage, text, IsInRaid() and "RAID_WARNING" or "PARTY")
-    return "sent"
-end
-
--- Say which copy of the zone this client is standing in.
---
--- The one thing nobody can find out about a zone they are not in, and the
--- thing that decides whether a stored timer is worth flying to. A scout parked
--- in Zul'Aman knows its shard now; everyone else finds out on arrival, which
--- is too late to have chosen.
---
--- Sent on arriving somewhere and then rarely, because it only changes when
--- somebody moves.
-local HERE_COOLDOWN = 240
-local lastHere = {}
-
-function Comm.ReportHere()
-    if not ns.db or not ns.db.enabled or not ns.db.share then return "off" end
-    if not IsInGroup() then return "alone" end
-
-    local zoneID = ns.Zones.Normalize(C_Map.GetBestMapForUnit("player"))
-    if not zoneID then return "not-tracked" end
-    local shard = ns.Scanner and ns.Scanner.CurrentShard and ns.Scanner.CurrentShard(zoneID)
-    if not shard then return "no-shard" end
-
-    local key = ("%s:%s"):format(zoneID, shard)
-    local now = GetTime()
-    if (now - (lastHere[key] or -math.huge)) < HERE_COOLDOWN then return "too-soon" end
-    lastHere[key] = now
-
-    pcall(C_ChatInfo.SendAddonMessage, OURS, ns.Remote.Encode({
-        stage = "here", zoneID = zoneID, shardID = shard, at = GetServerTime(),
-    }), IsInRaid() and "RAID" or "PARTY")
     return "sent"
 end
 
@@ -658,8 +624,6 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("CHAT_MSG_ADDON")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
-frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 for _, event in ipairs({ "CHAT_MSG_RAID_WARNING", "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER",
                          "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER" }) do
     frame:RegisterEvent(event)
@@ -672,10 +636,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "CHAT_MSG_ADDON" then
         local prefix, text, channel, sender = ...
         Comm.OnAddonMessage(prefix, text, channel, sender)
-    elseif event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
-        -- Not immediately: the shard is read from whatever the game draws
-        -- first, and on arrival it has drawn nothing yet.
-        C_Timer.After(8, Comm.ReportHere)
     elseif event == "GROUP_ROSTER_UPDATE" then
         -- Out of the group, out of the reports. They were never yours and the
         -- shards they name are not ones you will be on again.
@@ -685,10 +645,5 @@ frame:SetScript("OnEvent", function(_, event, ...)
         Comm.OnChat(text, sender, event:gsub("^CHAT_MSG_", ""))
     end
 end)
-
--- Rarely, and only to say a thing that rarely changes. Someone who never
--- crosses a zone border still confirms they are there, which is what stops a
--- report ageing out under a scout who has not moved.
-C_Timer.NewTicker(HERE_COOLDOWN, function() Comm.ReportHere() end)
 
 Comm.frame = frame

@@ -345,11 +345,11 @@ local function zoneOf(raw)
     return id and (ns.ZONE_ALIAS[id] or id) or nil
 end
 
--- A shard arrives as a string from another addon and as a number from our own
--- scanner. Both would key the same zone twice, and the second row would look
--- like a second crate. Numbers everywhere.
-local function shardOf(raw)
-    return tonumber(raw)
+-- Whatever a sender put in its shard field is now noise: our 0.3.x sends the
+-- scrambled 12.1.7 number, RCT 14.6 sends the zone id, older RCT "N/A". All of
+-- it is the one copy of the zone there is. See Detect/Shard.lua.
+local function shardOf()
+    return ns.Shard.ZONE
 end
 
 local decoders = {}
@@ -450,9 +450,10 @@ for prefix in pairs(decoders) do Remote.DECODABLE[prefix] = true end
 --
 -- Its group announce is assembled in English regardless of locale -- the
 -- localised CRATE_ALERT_MESSAGE is only used for the sender's own on-screen
--- warning -- so the frame around the two values is fixed:
+-- warning -- so the frame around the zone is fixed:
 --
---   Hated Gaming - War Crate Alert! Flying in <zone> - Shard: <n>
+--   Hated Gaming - War Crate Alert! Flying in <zone>                (14.6.0 on)
+--   Hated Gaming - War Crate Alert! Flying in <zone> - Shard: <n>   (before)
 --
 -- Sent to RAID_WARNING, or PARTY in a party, by the group leader alone and at
 -- most once per zone per seven minutes. So this yields a live transport
@@ -463,30 +464,21 @@ for prefix in pairs(decoders) do Remote.DECODABLE[prefix] = true end
 -- zoneByName is injected: in game it is built from C_Map so it matches this
 -- client's language, and a raid whose members run different locales will have
 -- names that do not resolve. Those are reported rather than dropped quietly.
-local ALERT = "War Crate Alert!%s*Flying in%s+(.-)%s*%-%s*Shard:%s*(%S+)"
+local ALERT = "War Crate Alert!%s*Flying in%s+(.-)%s*$"
 
 -- Returns a report, or nil plus the zone name that did not resolve.
 function Remote.FromAlert(text, sender, zoneByName, now)
     if type(text) ~= "string" or type(sender) ~= "string" or sender == "" then return nil end
-    local zoneName, shard = text:match(ALERT)
+    local zoneName = text:match(ALERT)
     if not zoneName then return nil end
+    zoneName = zoneName:gsub("%s*%-%s*Shard:.*$", "")
+    if zoneName == "" then return nil end
 
-    local shardID = tonumber(shard)
-
-    -- The shard survives a name this client cannot read, and it is the only
-    -- handle on which zone was meant: RCT broadcasts the sender's own localised
-    -- name and the game will only tell us ours, so a German raider's
-    -- "Leerensturm" is unresolvable here however many of them are in the raid.
-    -- Handed back so the name can be filed against the shards it arrived with.
-    -- Not resolved from the shard automatically: shard 39 has been seen in
-    -- Harandar, Slayer's Rise and Voidstorm, so a low id matches more than one
-    -- zone and a wrong binding is worse than an unread name.
     local zoneID = zoneByName and zoneByName[ns.NameKey(zoneName)]
-    if not zoneID then return nil, zoneName, shardID end
-    if not shardID then return nil, zoneName end
+    if not zoneID then return nil, zoneName end
 
     return {
-        stage = "flying", zoneID = zoneID, shardID = shardID,
+        stage = "flying", zoneID = zoneID, shardID = shardOf(),
         at = tonumber(now) or 0, from = sender, via = "RCT",
         -- RCT sends this as a raid warning, and the game lets only a leader or
         -- an assistant send one. So the sender is privileged by construction,
@@ -497,10 +489,11 @@ end
 
 -- RCT's countdown line, posted to the raid every cycle:
 --
---   Next Crate: Zul'Aman - 1258 in 02:46
+--   Next crate: Zul'Aman in 02:46                  (14.6.0 on)
+--   Next Crate: Zul'Aman - 1258 in 02:46           (before)
 --   Next Crate: Slayer's Rise - 45 in - 20 s
 --
--- Zone, shard and time remaining -- a timer, handed over in plain text, from
+-- Zone and time remaining -- a timer, handed over in plain text, from
 -- whoever is leading. Only the "Flying in X" alert was being read, so a raid
 -- broadcasting this every cycle for an hour kept none of Dmitrii's rows alive
 -- while he sat in one zone and the rest aged out.
@@ -511,7 +504,9 @@ end
 -- knows what to do with a spawn.
 --
 -- Ranked as an anchor: it is their arithmetic, not a crate anybody has seen.
-local COUNTDOWN = "Next Crate:%s*(.-)%s*%-%s*(%d+)%s+in%s+(.+)$"
+-- The first " in " ends the zone, so an old line's "- 1258" rides on the name
+-- and is cut off it.
+local COUNTDOWN = "Next [Cc]rate:%s*(.-)%s+in%s+(.+)$"
 
 -- "02:46", "00:31", and the last-call form "- 20 s".
 local function secondsFrom(text)
@@ -523,14 +518,16 @@ end
 
 function Remote.FromCountdown(text, sender, zoneByName, now, intervalOf)
     if type(text) ~= "string" or type(sender) ~= "string" or sender == "" then return nil end
-    local zoneName, shard, rest = text:match(COUNTDOWN)
+    local zoneName, rest = text:match(COUNTDOWN)
     if not zoneName then return nil end
+    zoneName = zoneName:gsub("%s+%-%s*%S+$", "")
+    if zoneName == "" then return nil end
 
     local zoneID = zoneByName and zoneByName[ns.NameKey(zoneName)]
-    if not zoneID then return nil, zoneName, tonumber(shard) end
+    if not zoneID then return nil, zoneName end
 
-    local shardID, left = tonumber(shard), secondsFrom(rest)
-    if not shardID or not left then return nil end
+    local left = secondsFrom(rest)
+    if not left then return nil end
     -- Their countdown has been seen reading a couple of minutes out; anything
     -- past one cycle is not a countdown to the next drop.
     local interval = intervalOf and intervalOf(zoneID) or 1100
@@ -539,7 +536,7 @@ function Remote.FromCountdown(text, sender, zoneByName, now, intervalOf)
     return {
         stage = "anchor",
         zoneID = zoneID,
-        shardID = shardID,
+        shardID = shardOf(),
         at = (tonumber(now) or 0) + left - interval,
         from = sender,
         via = "RCT",

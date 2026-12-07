@@ -273,23 +273,6 @@ local function distanceFromPlayer(zoneID, pos)
     return math.sqrt(dx * dx + dy * dy) * 100
 end
 
--- Which shard this client is standing in, per zone.
---
--- Needed because the announcer's chat event carries no GUID at all -- not a
--- secret string, nil -- so the one thing that would have given the shard for
--- free is not there. Confirmed live: "shard=nil from guid nil".
---
--- A creature GUID and a crate vignette GUID give the SAME number. That was
--- doubted for an hour on 20 Sep, on the strength of Voidstorm holding 68, 69
--- and 207300 at once, and /ewc shard settled it: a creature said 207300 and
--- the crate vignette beside it said 207300. The three rows were three visits,
--- not three namespaces, and the shard re-rolling between them is what Prune
--- exists for. Recording which source a number came from is kept anyway,
--- because it is what made the question answerable.
---
--- Held with a timestamp because the shard re-rolls when you leave and come
--- back, and one remembered from the last visit would anchor a timer to a copy
--- of the zone nobody is standing in.
 -- Which side claimed a crate lives on the live record itself, as mine and
 -- claimedAt. There was a second table beside it holding the claim time per
 -- zone, and it timed nothing: it was reassigned on every sighting of the
@@ -302,17 +285,9 @@ end
 -- did. The second half is the useful one: without it a crate taken by the
 -- enemy simply vanishes, and the window goes on saying ON THE GROUND to
 -- somebody who would cross a zone for it.
-local shardSeen = {}
-local SHARD_FRESH = 300
-
--- When this zone was last observed to be a different copy of itself. A
--- measurement that spans a re-shard is not a measurement of one crate.
-local shardChangedAt = {}
-
--- Standing in a shard this client has stood in before, with no timer for it.
+-- Back in a zone this client has timed before, with no timer for it.
 --
--- The cycle is period-locked, so an anchor from that shard still says where
--- its cycle sits -- and Prune had been deleting exactly that for legibility,
+-- The cycle is period-locked, so an old anchor still says where its cycle sits -- and Prune had been deleting exactly that for legibility,
 -- leaving the addon blind in zones it had already learned. Recall refuses once
 -- the extrapolation has drifted past being worth showing.
 local function restoreFromMemory(zoneID, shardID, stamp)
@@ -326,32 +301,28 @@ local function restoreFromMemory(zoneID, shardID, stamp)
         interval, stamp, drift)
     if not ts then
         if why == "drifted too far" then
-            ns.Debug(("%s shard %s was known, but %d cycles of drift puts it %ds out")
-                :format(ns.GetZoneAbbr(zoneID), tostring(shardID), cycles, err))
+            ns.Debug(("%s was known, but %d cycles of drift puts it %ds out")
+                :format(ns.GetZoneAbbr(zoneID), cycles, err))
         end
         return
     end
 
     local verdict = ns.Timers.Record(db.crates, zoneID, shardID, ts, "memory")
     if verdict == "new" or verdict == "refined" then
-        ns.Say(("%s |cffffffffshard %s|r -- |cff33ff99seen before|r"
+        ns.Say(("%s -- |cff33ff99seen before|r"
             .. " |cff777777(its cycle recalled across %d, give or take %ds)|r"):format(
-            ns.GetZoneName(zoneID), tostring(shardID), cycles, math.floor(err + 0.5)))
+            ns.GetZoneName(zoneID), cycles, math.floor(err + 0.5)))
         if ns.RefreshWindow then ns.RefreshWindow() end
     end
 end
 
-local function noteShard(zoneID, shard, stamp, from)
-    if not zoneID or not shard then return end
-    shardSeen[zoneID] = shardSeen[zoneID] or {}
-    local was = shardSeen[zoneID][from]
-    if was and was.shard ~= shard then shardChangedAt[zoneID] = stamp end
-    shardSeen[zoneID][from] = { shard = shard, at = stamp }
+-- Once per visit: Reset clears it on every zone change.
+local recalled = {}
 
-    -- Only when the answer is new: this runs on every sweep otherwise.
-    if not was or was.shard ~= shard then
-        restoreFromMemory(zoneID, shard, stamp)
-    end
+local function recallOnce(zoneID, stamp)
+    if not zoneID or recalled[zoneID] then return end
+    recalled[zoneID] = true
+    restoreFromMemory(zoneID, ns.Shard.ZONE, stamp)
 end
 
 -- Whether this client has been in THIS copy of the zone long enough for a fall
@@ -543,92 +514,10 @@ local function noteStranger(info, guid, zoneID, pos, stamp)
     while #where.seen > STRANGER_SEEN do table.remove(where.seen, 1) end
 end
 
--- The watch that decides whether a parachute was caught from the start is kept
--- per zone, while the reading it guards is keyed per zone AND shard. Re-shard
--- in the middle of a fall and the key is new, so "this parachute was not there
--- a moment ago" is trivially true -- the key was not there a moment ago -- and
--- a fall that was half over is recorded as though it were watched throughout.
---
--- That is the last explanation standing for the short readings. It is not the
--- drop point: Zul'Aman measured 85s and 44s at one spot. It is not the
--- distance: Eversong measured 87s from 17.2% of the map away on 20 Sep, which
--- killed that idea outright. It is not the overlap flag, which is set on 31
--- readings out of 33. Re-sharding fits what is left, and Voidstorm went
--- through three shards in one evening.
-local function reshardedRecently(zoneID, stamp)
-    local changed = shardChangedAt[zoneID]
-    return changed ~= nil and (stamp - changed) < MIN_WATCH
-end
-
-local function heldShard(zoneID, from, now)
-    local held = shardSeen[zoneID] and shardSeen[zoneID][from]
-    if not held then return nil end
-    if (now or stampClock()) - held.at > SHARD_FRESH then return nil end
-    return held.shard
-end
-
--- The freshest of the two, since they agree. A crate vignette is the more
--- direct evidence when there is one; a creature is what there is at the moment
--- a cycle is announced, before any vignette exists.
-function Scanner.CurrentShard(zoneID, now)
-    now = now or stampClock()
-    local seen = shardSeen[zoneID]
-    if not seen then return nil end
-    local best
-    for _, held in pairs(seen) do
-        if (now - held.at) <= SHARD_FRESH and (not best or held.at > best.at) then
-            best = held
-        end
-    end
-    return best and best.shard or nil
-end
-
-function Scanner.UnitShard(zoneID, now)
-    return heldShard(zoneID, "unit", now)
-end
-
--- Read every creature already on screen, rather than waiting to be told about
--- a new one.
---
--- Asking the game to pick a target would be the obvious way and is not
--- available: TargetNearestEnemy and its relatives are protected and run only
--- from a keypress, so an addon calling one gets ADDON_ACTION_BLOCKED. Nothing
--- here needs it. Nameplates are already in memory and reading them is free.
---
--- This exists for the case the events cannot cover: right after a reload the
--- plates are up but NAME_PLATE_UNIT_ADDED fired before this addon loaded, so
--- nothing would arrive until something new wandered past. An announcer spoke
--- into exactly that gap on 20 Sep and could not be timed.
-local function sweepForShard(zoneID, stamp)
-    if not zoneID then return nil end
-    local plates = C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlates()
-    for _, plate in ipairs(plates or {}) do
-        local token = plate and plate.namePlateUnitToken
-        local shard = token and ns.Shard.FromGUID(UnitGUID(token))
-        if shard then
-            noteShard(zoneID, shard, stamp, "unit")
-            return shard
-        end
-    end
-    -- A pet is a creature too, and so is whatever happens to be targeted.
-    for _, unit in ipairs({ "target", "mouseover", "pet", "focus" }) do
-        local shard = ns.Shard.FromGUID(UnitGUID(unit))
-        if shard then
-            noteShard(zoneID, shard, stamp, "unit")
-            return shard
-        end
-    end
-    return nil
-end
-
-local function noteShardFromUnit(unit)
-    local zoneID = ns.Zones.Normalize(playerMapID())
-    if not zoneID then return end
-    local stamp = stampClock()
-    local held = shardSeen[zoneID] and shardSeen[zoneID].unit
-    if held and (stamp - held.at) < 30 then return end
-    local shard = ns.Shard.FromGUID(UnitGUID(unit))
-    if shard then noteShard(zoneID, shard, stamp, "unit") end
+-- Known without a reading since 12.1.7: one shard per zone. See Detect/Shard.lua.
+function Scanner.CurrentShard(zoneID)
+    if zoneID == nil then return nil end
+    return ns.Shard.ZONE
 end
 
 local function stopPolling()
@@ -654,17 +543,7 @@ function Scanner.Reset()
     lastSweptStamp, lastFalling = {}, {}
     noPosWarned = {}
     zoneWatchSince = {}
-    -- Both, and forgetting the shard itself is the point. Reset runs on a zone
-    -- change, and entering a zone re-shards you, so the first reading back in
-    -- a zone you had been in before differed from the remembered one and was
-    -- filed as the shard moving under you. It had not moved, you had.
-    --
-    -- That mistake cost real measurements: thirteen descent readings refused
-    -- on 24 Sep for a re-shard, eight of them squarely in the 83 to 94 band
-    -- every zone agrees on. The guard is meant for a shard changing while you
-    -- stand still, which this keeps it to.
-    shardSeen = {}
-    shardChangedAt = {}
+    recalled = {}
 
     -- Claimed crates the player is walking away from: the floor is taken here
     -- because this is the last moment the record still exists. Why it has to
@@ -701,7 +580,6 @@ function Scanner.Poll()
 
     local rawMap = playerMapID()
     if not rawMap then return end
-    local zoneID = ns.Zones.Normalize(rawMap)
     local now = fitClock()
 
     for trackZone, tr in pairs(tracks) do
@@ -890,8 +768,6 @@ function Scanner.OnVignettesUpdated()
     local grace = (lost and lost.mine) and LIVE_STALE or GONE_GRACE
     if lost and lost.phase == "ground" and (stamp - (lost.seen or 0)) > grace then
         liveCrate[zoneID] = nil
-        local moved = shardChangedAt[zoneID]
-            and (stamp - shardChangedAt[zoneID]) < LIVE_STALE * 2
         -- How long it stayed after our side claimed it. Nobody has measured
         -- this, so it is collected before it is ever shown.
         --
@@ -912,12 +788,11 @@ function Scanner.OnVignettesUpdated()
                     ns.GetZoneAbbr(zoneID), math.floor(lingered + 0.5)))
             end
         end
-        -- No claim of our own drawn and the zone did not move: what is left is
+        -- No claim of our own drawn: what is left is
         -- the other side taking it. That is the case worth naming, because it
         -- is the one where the window would otherwise go on saying ON THE
         -- GROUND to somebody about to cross a zone for nothing.
-        local why = moved and "|cffff5555this zone re-sharded under you|r"
-            or ours and "your side had already claimed it"
+        local why = ours and "your side had already claimed it"
             or "|cffff8800no claim of ours was drawn, so the other side took it|r"
         ns.Say(("|cffff8800the crate in %s is no longer there|r |cff777777-- %s|r"):format(
             ns.GetZoneName(zoneID), why))
@@ -925,6 +800,7 @@ function Scanner.OnVignettesUpdated()
 
     local guids = C_VignetteInfo.GetVignettes()
     if type(guids) ~= "table" then return end
+    recallOnce(zoneID, stamp)
 
     -- Which zone and shard currently show a parachute, gathered before acting
     -- on anything. The game will keep drawing one for a crate that is already
@@ -949,20 +825,6 @@ function Scanner.OnVignettesUpdated()
 
     for _, guid in ipairs(guids) do
         local info = C_VignetteInfo.GetVignetteInfo(guid)
-
-        -- Any vignette at all gives the shard, not only a crate's. A rare
-        -- elite standing about is the difference between knowing which copy of
-        -- the zone this is and having to ask the player to mouse over
-        -- something. Voidstorm's elites read 207300 beside a creature GUID
-        -- saying 207300, so they are the same number.
-        --
-        -- This matters most right after a reload with nothing targeted and no
-        -- nameplates up, which is exactly when an announcer spoke on 20 Sep
-        -- and could not be timed.
-        if info then
-            local anyShard = ns.Shard.FromVignetteGUID(guid)
-            if anyShard then noteShard(zoneID, anyShard, stamp, "vignette") end
-        end
 
         local stage = info and ns.VignetteStage(info.vignetteID)
         if info and not stage then
@@ -997,6 +859,7 @@ function Scanner.OnVignettesUpdated()
             if usable then
                 local shard = ns.Shard.FromVignetteGUID(guid)
 
+                -- luacheck: ignore 542
                 if stage == "flying" and (tNow - (recentDrop[zoneID] or -math.huge)) <= DROP_COOLDOWN then
                     -- This zone's crate is already down. Whatever this
                     -- transport is doing now, it is not carrying one.
@@ -1130,13 +993,7 @@ function Scanner.OnVignettesUpdated()
                                 -- which of the three had done it.
                                 local sawItStart, refusedBy
                                 local arrived = arrivedAt[zoneID]
-                                if reshardedRecently(zoneID, stamp) then
-                                    -- A different copy of the zone since this
-                                    -- fall could have begun. Whatever is under
-                                    -- this parachute, we did not watch it go.
-                                    refusedBy = "the zone re-sharded"
-                                    sawItStart = false
-                                elseif arrived and (stamp - arrived) <= ARRIVED_RECENT then
+                                if arrived and (stamp - arrived) <= ARRIVED_RECENT then
                                     sawItStart = true
                                 elseif prevSweep and (stamp - prevSweep) <= SWEEP_FRESH
                                     and not prevFalling[key]
@@ -1144,7 +1001,7 @@ function Scanner.OnVignettesUpdated()
                                     and (stamp - zoneWatchSince[zoneID]) >= MIN_WATCH then
                                     sawItStart = true
                                 end
-                                if not sawItStart and not refusedBy then
+                                if not sawItStart then
                                     refusedBy = (arrived and "the arrival was too long ago")
                                         or (not prevSweep and "nothing had been swept yet")
                                         or (prevFalling[key] and "the parachute was already up")
@@ -1302,19 +1159,11 @@ function Scanner.Evaluate(zoneID, tr)
 end
 
 -- An NPC announcing the cycle. Data/Announcers.lua decides what counts.
---
--- The shard comes from the speaker's own GUID, which the chat event hands over
--- as its twelfth argument. RCT and WarCratePredict both reach instead for a
--- shard they read off a mouseover or a nameplate, and WarCratePredict wrote
--- down what that cost: a mob GUID is a different namespace from the crate
--- vignette's, and gating on it left Zul'Aman eight minutes out. The announcer
--- is a creature standing in the same copy of the zone as the crate, so its own
--- GUID is the answer with nothing to reconcile.
 local heard = {}
 Scanner.heard = heard
 local HEARD_MAX = 6
 
-function Scanner.OnAnnouncement(text, npcName, guid)
+function Scanner.OnAnnouncement(text, npcName)
     local db = ns.db
     if not db or not db.enabled then return end
     if IsInInstance() then return end
@@ -1345,11 +1194,7 @@ function Scanner.OnAnnouncement(text, npcName, guid)
     local matched = ns.IsSpawnAnnouncement(npcName, text)
     local stamp = stampClock()
 
-    -- The raw GUID is kept because the shard has to be read out of it and the
-    -- first live announcement produced none. Whatever the game really sends is
-    -- the only thing that can explain that, and it is not worth waiting for
-    -- another cycle to find out.
-    local note = { npc = npcName, text = text, matched = matched, guid = ns.Shard.Label(guid),
+    local note = { npc = npcName, text = text, matched = matched,
                    zoneID = zoneID, at = stamp }
     table.insert(heard, 1, note)
     while #heard > HEARD_MAX do table.remove(heard) end
@@ -1363,21 +1208,7 @@ function Scanner.OnAnnouncement(text, npcName, guid)
             npcName, ns.GetZoneName(zoneID)))
     end
 
-    -- The speaker's own GUID first, which would be exact. It has been nil on
-    -- every announcement seen so far, so the shard this client is standing in
-    -- is the working answer: the announcer is in the zone with the player.
-    -- The speaker's own GUID would be exact, and has been nil every time, so
-    -- the shard this client is standing in is the answer: the announcer is in
-    -- the zone with the player.
-    local shard = ns.Shard.FromGUID(guid)
-        or Scanner.CurrentShard(zoneID, stamp)
-        or sweepForShard(zoneID, stamp)
-    note.shard = shard
-    if not shard then
-        return ns.Say(("|cffff8800%s announced a crate in %s, but nothing here will say"
-            .. " which shard it is|r |cff777777-- not timed; no vignette, no nameplate,"
-            .. " nothing targeted|r"):format(npcName, ns.GetZoneName(zoneID)))
-    end
+    local shard = ns.Shard.ZONE
 
     -- Set only once the timer has actually moved. Reporting the phrase match
     -- as an anchor told the player a crate had been timed when none had.
@@ -1398,31 +1229,15 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- for. Yell costs one line and covers the same NPC raising its voice.
 frame:RegisterEvent("CHAT_MSG_MONSTER_SAY")
 frame:RegisterEvent("CHAT_MSG_MONSTER_YELL")
--- Three ways to be handed a creature GUID without asking the player for
--- anything. Nameplates alone cover a populated zone; the other two cover
--- standing somewhere empty with one thing targeted.
-frame:RegisterEvent("NAME_PLATE_UNIT_ADDED")
-frame:RegisterEvent("PLAYER_TARGET_CHANGED")
-frame:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 frame:SetScript("OnEvent", function(_, event, ...)
     if event == "VIGNETTES_UPDATED" then
         Scanner.OnVignettesUpdated()
     elseif event == "CHAT_MSG_MONSTER_SAY" or event == "CHAT_MSG_MONSTER_YELL" then
         local text, npcName = ...
-        Scanner.OnAnnouncement(text, npcName, select(12, ...))
-    elseif event == "NAME_PLATE_UNIT_ADDED" then
-        noteShardFromUnit(...)
-    elseif event == "PLAYER_TARGET_CHANGED" then
-        noteShardFromUnit("target")
-    elseif event == "UPDATE_MOUSEOVER_UNIT" then
-        noteShardFromUnit("mouseover")
+        Scanner.OnAnnouncement(text, npcName)
     else
         Scanner.Reset()
-        -- Entering a zone re-shards you, so whatever was known is now wrong.
-        -- Read the plates already on screen rather than waiting for one to
-        -- wander past.
-        local zoneID = ns.Zones.Normalize(playerMapID())
-        if zoneID then sweepForShard(zoneID, stampClock()) end
+        recallOnce(ns.Zones.Normalize(playerMapID()), stampClock())
     end
 end)
 

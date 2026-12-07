@@ -15,22 +15,21 @@ manual-changelog:
 
 # What the packager must leave out of the published addon. Everything here is
 # how the addon is built and reasoned about, not part of what the game loads:
-# tools/ deploys to one particular machine, tests/ and research/ never ship,
-# and tmp/ holds working notes.
+# scripts/ builds, deploys and checks the addon, tests/ test it, and tmp/ is
+# scratch space.
 #
 # assets/ is the screenshots for the listing page, which belong on the page and
 # not inside the download. dist/ is the archive this repo builds for itself.
 #
-# tools/deploy.py enforces the same thing from the other end -- it copies the
+# scripts/deploy.py enforces the same thing from the other end -- it copies the
 # .toc and exactly the files it lists -- so the deployed folder and the
 # published zip agree by construction rather than by two lists being kept in
-# step by hand. tools/package.py then reads its own archive back and refuses
+# step by hand. scripts/package.py then reads its own archive back and refuses
 # any of these, so a name missed here is still caught before anything is
 # uploaded.
 ignore:
-    - tools
+    - scripts
     - tests
-    - research
     - tmp
     - .venv
     - dist
@@ -40,4 +39,13 @@ ignore:
     - .gitignore
     - .pkgmeta
     - README.md
+    - CONTRIBUTING.md
+    - AGENTS.md
+    - CLAUDE.md
+    - PROJECT_VISION.md
+    - docs
+    - pyproject.toml
+    - requirements-dev.txt
+    - .luacheckrc
+    - .env.example
     - Libs/README.md

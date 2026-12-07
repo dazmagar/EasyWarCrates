@@ -9,13 +9,25 @@ SavedVariables, so it survives the session.
 
 ```
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install lupa
+.venv/Scripts/python.exe -m pip install -r requirements-dev.txt
 .venv/Scripts/python.exe tests/run.py
 ```
 
-`lupa` is the only dependency. The suite runs the addon's own Lua under a real
+`lupa` is all the suite needs. It runs the addon's own Lua under a real
 interpreter, parses every file, and lints for two mistakes that cost this
 project a shipped bug each.
+
+## Scripts
+
+`scripts/` holds the rest: `firstrun.py` loads the whole addon against a stub
+client, `deploy.py` copies it into the game, `package.py` builds and checks the
+release zip, `luacheck.py` lints the addon's Lua, `changelog.py --check` validates the next CHANGELOG entry,
+`loglens.py` reads what the game left on disk, `make_logo.py` draws the logo.
+
+`deploy.py` and `loglens.py` need to know where the game is: copy
+`scripts/deploy.local.example` to `scripts/deploy.local` (ignored by git) and
+put your AddOns path in it, or set `EWC_ADDONS`. Python in `scripts/` is kept
+clean with `ruff check scripts` and `ruff format scripts`.
 
 ## What the suite can and cannot see
 

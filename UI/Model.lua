@@ -272,7 +272,7 @@ function Model.BuildRows(db, route, now, hereZone)
     end
 
     local others = {}
-    for zoneID, shards in pairs(db or {}) do
+    for zoneID in pairs(db or {}) do
         if not seen[zoneID] then
             local here, from = shardHere(zoneID, now)
             local entry, shardID, known = ns.Route.EntryFor(db, zoneID, here)
@@ -445,7 +445,8 @@ end
 function Model.Announcement(row, now)
     if type(row) ~= "table" or not row.zoneID then return nil end
     local where = ns.GetZoneName(row.zoneID)
-    local shard = row.shardID and ns.Phrase("SHARD", tostring(row.shardID)) or ""
+    -- Empty since 12.1.7 (Detect/Shard.lua); the phrases keep the slot for now.
+    local shard = ""
     local live = row.live
 
     local function clock(seconds)

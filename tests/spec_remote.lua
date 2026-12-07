@@ -1,5 +1,7 @@
 local ns, t = ...
 local Remote, Timers = ns.Remote, ns.Timers
+-- Every decoded report lands on the one shard there is since 12.1.7.
+local ZONE = ns.Shard.ZONE
 
 local ZA, HA, VS = 2437, 2413, 2405
 local T0 = 1000000
@@ -161,7 +163,7 @@ t.test("our own message survives a round trip", function()
     local back = Remote.Decode("EWC1", wire, "Scout")
     t.eq(back.stage, "falling")
     t.eq(back.zoneID, HA)
-    t.eq(back.shardID, 4821)
+    t.eq(back.shardID, ZONE, "whatever a 0.3.x client put in the field")
     t.eq(back.at, T0)
     t.near(back.x, 0.489, 1e-4)
     t.eq(back.from, "Scout")
@@ -188,7 +190,7 @@ t.test("a WarCrateTracker sighting decodes into a report", function()
         "SPOT_V2~3689~1000000~2413~Someone~4821~Creature-0-1-2-3-4-5", "Sender")
     t.eq(r.stage, "flying", "vignette 3689 is the transport")
     t.eq(r.zoneID, HA)
-    t.eq(r.shardID, 4821)
+    t.eq(r.shardID, ZONE)
     t.eq(r.at, T0)
     t.eq(r.from, "Someone", "the spotter, not whoever relayed it")
     t.eq(r.via, "WCT")
@@ -213,7 +215,7 @@ t.test("RCT's raid alert becomes a transport sighting", function()
         "Leader", BY_NAME, T0)
     t.eq(r.stage, "flying")
     t.eq(r.zoneID, HA)
-    t.eq(r.shardID, 4821)
+    t.eq(r.shardID, ZONE)
     t.eq(r.from, "Leader")
     t.eq(r.via, "RCT")
 end)
@@ -233,21 +235,16 @@ t.test("an unresolvable zone name is reported back, not swallowed", function()
     t.eq(name, "Nachtwald")
 end)
 
--- The shard outlives the name, and it is the only handle on which zone was
--- meant. One raid produced Leerensturm, Schlaechteranhoehe and a Russian name
+-- One raid produced Leerensturm, Schlaechteranhoehe and a Russian name
 -- besides; each of those senders' reports was dropped whole.
-t.test("the shard comes back with a name this client cannot read", function()
-    local r, name, shardID = Remote.FromAlert(
+t.test("a name this client cannot read comes back without the old shard on it", function()
+    local r, name = Remote.FromAlert(
         "Hated Gaming - War Crate Alert! Flying in Leerensturm - Shard: 69", "Sender", BY_NAME, T0)
     t.eq(r, nil)
     t.eq(name, "Leerensturm")
-    t.eq(shardID, 69, "so the name can be filed against the shards it arrived with")
 end)
 
--- Deliberately not resolved from the shard on its own. Shard 39 has been seen
--- in Harandar, Slayer's Rise and Voidstorm on one account, so a low id matches
--- more than one zone and a wrong binding is worse than an unread name.
-t.test("a readable name still wins, and a missing shard still refuses", function()
+t.test("the name decides the zone, in either format", function()
     local r = Remote.FromAlert(
         "Hated Gaming - War Crate Alert! Flying in Harandar - Shard: 39", "Sender", BY_NAME, T0)
     t.eq(r.zoneID, HA, "the name decides the zone, never the shard")
@@ -303,12 +300,21 @@ t.test("a curly apostrophe still resolves to the zone this client knows", functi
         "Sender", BY_NAME, T0)
     t.ok(r, "the name differs from ours by one character and means the same zone")
     t.eq(r.zoneID, ZA)
-    t.eq(r.shardID, 34020)
+    t.eq(r.shardID, ZONE)
 
     local c = Remote.FromCountdown(
         "Next Crate: Zul’Aman - 34020 in 02:46", "Sender", BY_NAME, T0, INTERVAL_OF)
     t.ok(c, "and the countdown line reads it too")
     t.eq(c.zoneID, ZA)
+end)
+
+t.test("RCT 14.6's alert, which dropped the shard, is read the same", function()
+    local r = Remote.FromAlert(
+        "Hated Gaming - War Crate Alert! Flying in Harandar", "Leader", BY_NAME, T0)
+    t.eq(r.stage, "flying")
+    t.eq(r.zoneID, HA)
+    t.eq(r.shardID, ZONE)
+    t.ok(r.leader)
 end)
 
 t.test("ordinary raid chat is not an alert", function()
@@ -318,10 +324,14 @@ t.test("ordinary raid chat is not an alert", function()
     t.eq(Remote.FromAlert("War Crate Alert! Flying in Harandar - Shard: 1", "", BY_NAME, T0), nil)
 end)
 
-t.test("an alert with no shard number is not a timer", function()
-    t.eq(Remote.FromAlert(
+-- An RCT that could not read a shard said N/A. That used to make the alert
+-- worthless; now no alert carries one.
+t.test("an old alert whose shard was N/A is still a sighting", function()
+    local r = Remote.FromAlert(
         "Hated Gaming - War Crate Alert! Flying in Harandar - Shard: N/A",
-        "Leader", BY_NAME, T0), nil)
+        "Leader", BY_NAME, T0)
+    t.eq(r.zoneID, HA)
+    t.eq(r.shardID, ZONE)
 end)
 
 t.test("a decoded foreign sighting goes through the same gate as our own", function()
@@ -340,7 +350,7 @@ t.test("an HGLog batch decodes into one anchor per row", function()
     t.eq(#rows, 2)
     t.eq(rows[1].zoneID, HA)
     t.eq(rows[1].at, T0)
-    t.eq(rows[1].shardID, 4821)
+    t.eq(rows[1].shardID, ZONE)
     t.eq(rows[1].stage, "anchor")
     t.eq(rows[1].via, "HGLog")
     t.eq(rows[2].zoneID, ZA)
@@ -376,19 +386,19 @@ t.test("a promoted anchor is ranked as weakly as it deserves", function()
     local store, db = Remote.New(), Timers.New()
     local rows = Remote.DecodeAnchors("HGLOG1", "1|FULL|1|2413,1000000,4821", "Sender")
     Remote.Note(store, rows[1], T0 + 60)
-    t.eq(Remote.Promote(store, db, HA, 4821), "new")
-    t.eq(db[HA][4821].ts, T0)
-    t.notOk(db[HA][4821].precise, "nobody said how they came by it")
+    t.eq(Remote.Promote(store, db, HA, ZONE), "new")
+    t.eq(db[HA][ZONE].ts, T0)
+    t.notOk(db[HA][ZONE].precise, "nobody said how they came by it")
 end)
 
 t.test("an anchor does not overwrite a timer this client saw itself", function()
     local store, db = Remote.New(), Timers.New()
-    Timers.Record(db, HA, 4821, T0 + 60, "flying")
+    Timers.Record(db, HA, ZONE, T0 + 60, "flying")
     local rows = Remote.DecodeAnchors("HGLOG1", "1|FULL|1|2413,1000000,4821", "Sender")
     Remote.Note(store, rows[1], T0 + 60)
-    Remote.Promote(store, db, HA, 4821)
-    t.eq(db[HA][4821].ts, T0 + 60, "our own flying catch outranks their anchor")
-    t.ok(db[HA][4821].precise)
+    Remote.Promote(store, db, HA, ZONE)
+    t.eq(db[HA][ZONE].ts, T0 + 60, "our own flying catch outranks their anchor")
+    t.ok(db[HA][ZONE].precise)
 end)
 
 -- Seen live on 20 Sep: a report said a transport was flying in Eversong, the
@@ -482,7 +492,7 @@ t.test("an RCT crate spot becomes a report", function()
     }))
     t.eq(r.stage, "flying")
     t.eq(r.zoneID, HA)
-    t.eq(r.shardID, 4821, "their shard arrives as text and ours is a number")
+    t.eq(r.shardID, ZONE, "RCT 14.6 puts the zone id in that field")
     t.eq(r.at, T0)
     t.eq(r.from, "Someone", "the spotter, not whoever relayed it")
     t.eq(r.via, "RCT")
@@ -594,7 +604,7 @@ t.test("their countdown is a timer, and it is read", function()
     local r = Remote.FromCountdown(
         "Next Crate: Zul'Aman - 1258 in 02:46", "Loolara", BY_NAME, T0, INTERVAL_OF)
     t.eq(r.zoneID, ZA)
-    t.eq(r.shardID, 1258)
+    t.eq(r.shardID, ZONE)
     t.eq(r.stage, "anchor", "their arithmetic, not a crate anybody has seen")
     t.eq(r.via, "RCT")
     t.eq(r.from, "Loolara")
@@ -607,16 +617,28 @@ t.test("their last-call form counts too", function()
     local r = Remote.FromCountdown(
         "Next Crate: Harandar - 45 in - 20 s", "Loolara", BY_NAME, T0, INTERVAL_OF)
     t.eq(r.zoneID, HA)
-    t.eq(r.shardID, 45)
+    t.eq(r.shardID, ZONE)
     t.eq(r.at, T0 + 20 - 1100)
 end)
 
-t.test("a countdown for a zone this client cannot name hands back both", function()
-    local r, name, shard = Remote.FromCountdown(
+t.test("a countdown for a zone this client cannot name hands back the name", function()
+    local r, name = Remote.FromCountdown(
         "Next Crate: Leerensturm - 63 in 01:50", "Loolara", BY_NAME, T0, INTERVAL_OF)
     t.eq(r, nil)
-    t.eq(name, "Leerensturm")
-    t.eq(shard, 63, "so it can be filed against the shard it arrived with")
+    t.eq(name, "Leerensturm", "without the old shard stuck to it")
+end)
+
+t.test("RCT 14.6's countdown, lowercase and without a shard, is read", function()
+    local r = Remote.FromCountdown(
+        "Next crate: Zul'Aman in 02:46", "Loolara", BY_NAME, T0, INTERVAL_OF)
+    t.eq(r.zoneID, ZA)
+    t.eq(r.shardID, ZONE)
+    t.eq(r.at, T0 + 166 - 1100)
+
+    local last = Remote.FromCountdown(
+        "Next crate: Harandar in - 20 s", "Loolara", BY_NAME, T0, INTERVAL_OF)
+    t.eq(last.zoneID, HA)
+    t.eq(last.at, T0 + 20 - 1100)
 end)
 
 t.test("ordinary raid chat is not a countdown", function()
@@ -624,7 +646,8 @@ t.test("ordinary raid chat is not a countdown", function()
         "we kill em. we strong",
         "Hated Gaming - War Crate Alert! Flying in Zul'Aman - Shard: 1258",
         "Next Crate: Zul'Aman - 1258",
-        "Next Crate: Zul'Aman in 02:46",
+        "Next crate: in 02:46",
+        "Next crate: Zul'Aman in soon",
     }) do
         t.eq(Remote.FromCountdown(line, "Someone", BY_NAME, T0, INTERVAL_OF), nil, line)
     end
@@ -710,7 +733,7 @@ t.test("CrateTrackerZK's phase sync becomes an anchor", function()
     t.ok(r, "their shout time is the spawn, the same anchor a yell gives us")
     t.eq(r.stage, "anchor")
     t.eq(r.zoneID, VS)
-    t.eq(r.shardID, 63)
+    t.eq(r.shardID, ZONE)
     t.eq(r.at, T0)
     t.eq(r.via, "CTKZK")
     t.eq(r.from, "Reudi-Zuljin")
@@ -723,7 +746,7 @@ t.test("their older sync has no phase field, so the GUID supplies the shard", fu
         "AIRDROP|3|2405|" .. T0 .. "|" .. CTKZK_GUID .. "|npc_shout", "Azuilan-Silvermoon")
     t.ok(r, "an anchor with no phase field is still an anchor")
     t.eq(r.zoneID, VS)
-    t.eq(r.shardID, 63, "read out of the GUID")
+    t.eq(r.shardID, ZONE)
     t.eq(r.at, T0)
 end)
 
